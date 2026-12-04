@@ -1,4 +1,4 @@
-# Makefile — the local quality gate template (warehouse-harness-template v2).
+# Makefile — customer-returns's local quality gate (instantiated from warehouse-harness-template).
 #
 # Every target below mirrors a sensor in .github/workflows/ci.yml, so the
 # same feedback CI gives you post-push is available locally, pre-commit.
@@ -137,7 +137,7 @@ vuln:
 	@if ! command -v $(GOVULNCHECK) >/dev/null 2>&1; then \
 		echo "govulncheck is not installed (or not on PATH)."; \
 		echo "Install it with:"; \
-		echo "  go install golang.org/x/vuln/cmd/govulncheck@latest"; \
+		echo "  go install golang.org/x/vuln/cmd/govulncheck@v1.10.0"; \
 		exit 1; \
 	fi
 	$(GOVULNCHECK) ./...

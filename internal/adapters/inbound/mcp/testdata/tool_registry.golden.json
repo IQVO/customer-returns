@@ -1,0 +1,60 @@
+[
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read one return authorization: the order and group it belongs to, the reason code, the disposition decided at authorization (KEEP returnless, NEAREST_RETURNS_CENTER or ORIGIN_NODE), the method (DROP_OFF, or PICKUP while that slice is dormant), the state (AUTHORIZED, IN_TRANSIT, RECEIVED, CLOSED_KEEP, CANCELLED, PICKUP_FAILED), the authorized lines with the caller-declared unit prices and owner refs, the linked reverse-label tracking numbers, the expiry (authorizedAt + 30d) and pricesAbsent (true when a price was absent, so KEEP could never be chosen). Read-only; an unknown id fails with not-found.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "authorizationId": {
+          "description": "the return authorization id, e.g. ret-0f3a91",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorizationId"
+      ],
+      "type": "object"
+    },
+    "name": "get_return_authorization"
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List a customer order's return authorizations, newest first, keyset-paged (nextCursor of a page feeds the next call's cursor). Every item is the same shape as get_return_authorization. Read-only; orderId is required.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "optional keyset cursor from the previous page's nextCursor; omitted means the first page",
+          "type": "string"
+        },
+        "limit": {
+          "description": "optional page size, 1..100; omitted means 20",
+          "type": "integer"
+        },
+        "orderId": {
+          "description": "the order whose return authorizations to list, e.g. ord-51a0c9",
+          "type": "string"
+        }
+      },
+      "required": [
+        "orderId"
+      ],
+      "type": "object"
+    },
+    "name": "list_return_authorizations"
+  }
+]
