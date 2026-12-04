@@ -519,7 +519,8 @@ components:
 
     NodeSubtype:
       type: string
-      enum: [SORTABLE, NON_SORTABLE, XL, SOFT_LINES, SUB_SAME_DAY, FRESH, MICRO]
+      description: RESERVE (ADR 0022) is a bulk-storage fulfilment centre, fixed at registration; consumers that do not know it treat it as any other subtype.
+      enum: [SORTABLE, NON_SORTABLE, XL, SOFT_LINES, SUB_SAME_DAY, FRESH, MICRO, RESERVE]
 
     NodeOperator:
       type: string
@@ -641,6 +642,7 @@ components:
                 throughputCap: { $ref: "#/components/schemas/ThroughputCap" }
                 sortDwellMinutes: { type: integer, minimum: 0, description: Omitted unless the node is a SORTATION_CENTER or an AIR_HUB. }
                 inbound: { $ref: "#/components/schemas/InboundLimits" }
+                fastAssortmentVolumeDm3: { type: integer, minimum: 1, description: "Cubic decimetres of curated fast-tier assortment the FULFILLMENT_CENTER holds forward (ADR 0021); omitted when none is declared. Optional: a consumer that does not know the field ignores it." }
                 declaredBy: { type: string, enum: [VENDOR, NETWORK_OPS] }
 
     NodeActivatedEvent:
