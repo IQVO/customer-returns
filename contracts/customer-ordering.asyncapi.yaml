@@ -20,7 +20,7 @@ info:
 
     **Published.** Two integration events, `CustomerOrderPlaced` and `CustomerOrderCancelled`, on `retailnetwork.customer-ordering.events` through a **transactional outbox** (the order row and its already-encoded events are written in ONE database transaction; an always-on relay drains them to Kafka, at-least-once, the CloudEvents `id` is stored with the outbox row). Both types are catalogued in ADR 0004. Nothing is published on `retailnetwork.customer-ordering.analytics`: the model names no analytics-only event for this context. No event carries the ship-to address (PII); `CustomerOrderPlaced` carries the destination postal prefix only, plus the optional `pickupPointId` of a pickup order (ADR 0016).
 
-    **Consumed.** Twenty-one events from delivery-promise, order-sourcing and shipping-and-tracking (see the `receive` operations and ADR 0003). The messages describe the producers' payloads for reference; the code decodes only the fields it stores (every `required` field below is checked non-empty, and a `groupNo` below 1 is refused) and ignores the rest, so the producers' own AsyncAPI files are authoritative. Each consumer group name comes from a mandatory environment variable.
+    **Consumed.** Twenty-two events from delivery-promise, order-sourcing and shipping-and-tracking (see the `receive` operations and ADR 0003). The messages describe the producers' payloads for reference; the code decodes only the fields it stores (every `required` field below is checked non-empty, and a `groupNo` below 1 is refused) and ignores the rest, so the producers' own AsyncAPI files are authoritative. Each consumer group name comes from a mandatory environment variable.
 
     **Own events, read back for analytics (ADR 0018).** The analytics projector (`cmd/co-projector`) reads this context's OWN integration topic in the fixed group `customer-ordering-analytics` and projects CustomerOrderPlaced, CustomerOrderCancelled and ShopperNoticeDecided into a separate analytical database (ids, codes, counts and instants only: no address, no postal prefix, no shopper, no consolidation key, no cancellation reason). It dedupes on the CloudEvents `id` in the same transaction as the projection, dead-letters only deterministic poison to `retailnetwork.customer-ordering.analytics.dlq` and retries transient failures without a bound. It reads no sibling's topic and publishes nothing.
 
@@ -63,6 +63,8 @@ channels:
         $ref: '#/components/messages/ConsumedPromiseBroken'
       PromiseUnkeepable:
         $ref: '#/components/messages/ConsumedPromiseUnkeepable'
+      PromiseRiskCleared:
+        $ref: '#/components/messages/ConsumedPromiseRiskCleared'
   orderSourcingEvents:
     address: retailnetwork.order-sourcing.events
     title: order-sourcing integration topic (consumed)
@@ -135,8 +137,8 @@ operations:
   receiveDeliveryPromiseEvents:
     action: receive
     title: Receive delivery-promise events
-    summary: Consume PromiseAtRisk, PromiseRevised, PromiseKept, PromiseBroken, PromiseUnkeepable from delivery-promise.
-    description: customer-ordering consumes PromiseAtRisk, PromiseRevised, PromiseKept, PromiseBroken, PromiseUnkeepable from `retailnetwork.delivery-promise.events`. See ADR 0003 for what each event does to the order and the OrderTrackingView read model.
+    summary: Consume PromiseAtRisk, PromiseRevised, PromiseKept, PromiseBroken, PromiseUnkeepable, PromiseRiskCleared from delivery-promise.
+    description: customer-ordering consumes PromiseAtRisk, PromiseRevised, PromiseKept, PromiseBroken, PromiseUnkeepable, PromiseRiskCleared from `retailnetwork.delivery-promise.events`. See ADR 0003 for what each event does to the order and the OrderTrackingView read model.
     tags:
     - name: consumed
     channel:
@@ -147,6 +149,7 @@ operations:
     - $ref: '#/channels/deliveryPromiseEvents/messages/PromiseKept'
     - $ref: '#/channels/deliveryPromiseEvents/messages/PromiseBroken'
     - $ref: '#/channels/deliveryPromiseEvents/messages/PromiseUnkeepable'
+    - $ref: '#/channels/deliveryPromiseEvents/messages/PromiseRiskCleared'
   receiveOrderSourcingEvents:
     action: receive
     title: Receive order-sourcing events
@@ -291,7 +294,7 @@ components:
       name: PromiseAtRisk
       title: PromiseAtRisk (consumed)
       summary: A promise is at risk.
-      description: '`type` = `com.retailnetwork.commerce.delivery-promise.promise.PromiseAtRisk` produced by delivery-promise on `retailnetwork.delivery-promise.events`. A promise is at risk. Dispatch on the full type; unknown fields are ignored.'
+      description: '`type` = `com.retailnetwork.commerce.delivery-promise.promise.PromiseAtRisk` produced by delivery-promise on `retailnetwork.delivery-promise.events`. A promise is at risk. `reason` is free text, shown as sent (e.g. PREDICTED_LATE, HOLD_LAPSED). A risk detected (`detectedAt`, else the event `time`) before the latest risk fact of the group (ADR 0021) changes nothing. Dispatch on the full type; unknown fields are ignored.'
       contentType: application/cloudevents+json
       tags:
       - name: consumed
@@ -314,6 +317,34 @@ components:
             orderId: 7a1e6c52
             reason: NODE_DELAYED
             detectedAt: '2026-10-23T12:00:00Z'
+    ConsumedPromiseRiskCleared:
+      name: PromiseRiskCleared
+      title: PromiseRiskCleared (consumed)
+      summary: An at-risk promise is on time again; the group's at-risk reason is cleared.
+      description: '`type` = `com.retailnetwork.commerce.delivery-promise.promise.PromiseRiskCleared` produced by delivery-promise on `retailnetwork.delivery-promise.events` (subject and key = the promiseId). Clears the at-risk reason of the group holding the promise, so GET /orders/{id}/tracking, MCP and A2A show no risk. Out of order (ADR 0021): a clear whose `clearedAt` (else the event `time`) is before the latest risk fact applied to the group (raised or cleared) changes nothing. An unknown order or promise is logged and skipped. Dispatch on the full type; unknown fields are ignored.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: consumed
+      payload:
+        $ref: '#/components/schemas/PromiseRiskClearedEvent'
+      examples:
+      - name: promiseRiskCleared
+        summary: The late load arrived and the promise is on time again.
+        payload:
+          specversion: '1.0'
+          id: 3f6c2a9e-8b1d-4c7a-9e55-0d2f6b7a1c4e
+          source: /retailnetwork/delivery-promise
+          type: com.retailnetwork.commerce.delivery-promise.promise.PromiseRiskCleared
+          subject: p-1001
+          time: '2026-10-23T12:30:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:delivery-promise:events:PromiseRiskCleared:v1
+          data:
+            promiseId: p-1001
+            orderId: 7a1e6c52
+            groupNo: 1
+            clearedReason: PREDICTED_LATE
+            clearedAt: '2026-10-23T12:30:00Z'
     ConsumedPromiseRevised:
       name: PromiseRevised
       title: PromiseRevised (consumed)
@@ -1209,6 +1240,51 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/PromiseAtRiskData'
+    PromiseRiskClearedData:
+      type: object
+      description: Only the fields customer-ordering relies on; unknown fields are ignored (tolerant reader).
+      required:
+      - promiseId
+      - orderId
+      properties:
+        promiseId:
+          type: string
+        orderId:
+          type: string
+        groupNo:
+          type: integer
+        clearedReason:
+          type: string
+        clearedAt: *id001
+    PromiseRiskClearedEvent:
+      type: object
+      required:
+      - id
+      - type
+      - data
+      properties:
+        specversion:
+          type: string
+          const: '1.0'
+        id:
+          type: string
+          description: CloudEvents id (UUID); stable across relay retries. Consumers dedupe on it (inbox).
+        source:
+          type: string
+        type:
+          type: string
+          const: com.retailnetwork.commerce.delivery-promise.promise.PromiseRiskCleared
+        subject:
+          type: string
+          description: Aggregate root id; also the Kafka message key.
+        time: *id001
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+        data:
+          $ref: '#/components/schemas/PromiseRiskClearedData'
     PromiseRevisedData:
       type: object
       description: Only the fields customer-ordering relies on; unknown fields are ignored (tolerant reader).
