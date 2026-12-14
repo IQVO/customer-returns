@@ -12,10 +12,10 @@ The pyramid as it stands on `develop`. Everything except `make integration` runs
 
 | Layer | Where | How many | Runs with |
 | --- | --- | --- | --- |
-| Unit (domain, application, adapters) | `internal/domain/**`, `internal/application/**`, `internal/adapters/**`, `internal/bootretry`, `cmd/*/main_test.go` | 127 `_test.go` files, 20 of them `*_integration_test.go` | `make test` |
+| Unit (domain, application, adapters) | `internal/domain/**`, `internal/application/**`, `internal/adapters/**`, `internal/bootretry`, `cmd/*/main_test.go` | 127 `_test.go` files, 21 of them `*_integration_test.go` | `make test` |
 | HTTP handler tests (no database) | `internal/adapters/inbound/http/*_test.go` | handlers, readiness, NUL rejection, idempotency capture and key, replay classes, log sanitising | `make test` |
 | BDD acceptance (godog) | `features/*.feature` | **3 feature files, 13 scenarios** | `make bdd` (also part of `make test`) |
-| Integration (testcontainers) | files tagged `integration` under `cmd/{api,mcp,a2a,projector,reports}` and `internal/adapters/{inbound/http,inbound/kafka,outbound/postgres,outbound/outbox,outbound/kafka,outbound/analyticsstore}` | 20 `*_integration_test.go` files | `make integration` |
+| Integration (testcontainers) | files tagged `integration` under `cmd/{api,mcp,a2a,projector,reports}` and `internal/adapters/{inbound/http,inbound/kafka,outbound/postgres,outbound/outbox,outbound/kafka,outbound/analyticsstore}` | 21 `*_integration_test.go` files | `make integration` |
 | Contract | pinned producer specs, event catalogue vs `apis/asyncapi.yaml`, MCP tool surface, CloudEvents encoder/decoder, Spectral lint of both specs | see below | `make test`, `make arch-test`, CI `pinned-contracts`, `api-lint` |
 | Mutation | `internal/domain/**` with gremlins | thresholds in `.gremlins.yaml` | `make mutation`, `make mutation-full` |
 | Architecture fitness | `internal/architecture/` | 16 test files, 43 `Test*` functions | `make arch-test` |
@@ -56,6 +56,9 @@ fitness tests enforce this (`TestPostgresIntegrationTestsUseTestcontainers`, `Te
   the four consumers and the relay end to end; `labels_stub_integration_test.go` runs it against a reverse-label stub
   and `idempotency_integration_test.go` the `Idempotency-Key` paths.
 - `cmd/mcp`, `cmd/a2a`, `cmd/projector` and `cmd/reports` have their own `main_integration_test.go`.
+- `internal/adapters/inbound/kafka/topic_wait_integration_test.go` starts the five consumers BEFORE their topics exist, on a
+  broker that does not auto-create topics, and requires each to apply its event once the topic appears
+  ([ADR 0014](/docs/adr/0014-consumer-groups-wait-for-their-topics-before-joining)).
 - `internal/adapters/outbound/postgres` covers the repositories, the inbox contract, and that an outbox row written
   under a span stores its `traceparent`; `outbound/analyticsstore` the analytical store against real Postgres;
   `inbound/http` the idempotency poison path and the replay classes.

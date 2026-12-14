@@ -91,8 +91,10 @@ func TestSkipWarnInterval(t *testing.T) {
 
 func TestNewAnalyticsConsumerWiring(t *testing.T) {
 	c := NewAnalyticsConsumer([]string{"localhost:1"}, OwnEventsTopic, AnalyticsDLQTopic, "group-x", &fakeProjection{}, nil)
-	if c.Topic != OwnEventsTopic || c.DLQTopic != AnalyticsDLQTopic || c.Reader == nil || c.DLQ == nil || c.Logger == nil {
-		t.Fatalf("consumer = %+v", c)
+	// No reader yet: Run builds it after the topic wait (ADR 0014), from this lazy description.
+	if c.Topic != OwnEventsTopic || c.DLQTopic != AnalyticsDLQTopic || c.Reader != nil || c.reader.topic != OwnEventsTopic ||
+		c.reader.groupID != "group-x" || c.DLQ == nil || c.Logger == nil {
+		t.Fatalf("consumer topic=%q dlq=%q reader=%v lazy=%q/%q", c.Topic, c.DLQTopic, c.Reader, c.reader.topic, c.reader.groupID)
 	}
 	if OwnEventsTopic != "retailnetwork.customer-returns.events" || AnalyticsDLQTopic != "retailnetwork.customer-returns.analytics.dlq" {
 		t.Fatal("the projector reads its own integration topic and dead-letters to the analytics DLQ")

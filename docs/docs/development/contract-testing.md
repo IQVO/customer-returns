@@ -67,7 +67,7 @@ Event edges, in `internal/adapters/inbound/kafka` (one subtest per producer, one
 
 | Archetype | Test | What it proves |
 | --- | --- | --- |
-| E1 | `TestPinnedAsyncAPICoversSubscriptions` | The topic each consumer's kafka-go reader is configured with is a channel of its producer's pin, and every type in the consumer's handler table is documented on it. |
+| E1 | `TestPinnedAsyncAPICoversSubscriptions` | The topic each consumer's kafka-go reader is configured with (the configuration `Run` builds it from, after the topic wait of ADR 0014) is a channel of its producer's pin, and every type in the consumer's handler table is documented on it. |
 | E2 | `TestGoldenEventsDecode` | Every pinned example of every consumed type is applied by the real handler and leaves the state its golden describes (expectations are read from the example). The CloudEvents `id` is claimed in the inbox, and the same `id` delivered again with other values changes nothing. |
 | E3 | `TestCloudEventsEnvelopeInvariants` | `specversion` 1.0, `id`, `source`, `type`, `subject`, `time`, `datacontenttype`, `dataschema`: equal to the pinned schema's `const` where it has one, otherwise held to the network's naming with the context, stream and event name read from the pin; the repository's CloudEvents decoder accepts the example. |
 | E4 | `TestUnknownAttributesTolerated` | Unknown keys at any depth of `data` and an unknown extension attribute do not change what the example does. |

@@ -48,6 +48,8 @@ func skipWarnEvery() time.Duration { return time.Minute }
 // AnalyticsConsumer is the projector's consumer; see the file comment for the
 // outcome of each message.
 type AnalyticsConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0014).
 	Reader     Reader
 	Projection returnsperformance.Projection
 	DLQ        DeadLetterWriter
@@ -58,6 +60,9 @@ type AnalyticsConsumer struct {
 	// Now is the clock of the skip-warning sampler (time.Now when nil).
 	Now func() time.Time
 
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0014: no group join before the topic exists
+
 	skipMu sync.Mutex
 	skips  *skipSampler
 	sleep  sleepFunc // test hook; nil => real, ctx-cancellable sleep
@@ -65,10 +70,12 @@ type AnalyticsConsumer struct {
 
 // NewAnalyticsConsumer constructs the consumer of topic under groupID (an
 // env-configured value from the composition root, never a literal) writing its
-// dead letters to dlqTopic. Nothing dials Kafka here.
+// dead letters to dlqTopic. Nothing dials Kafka and no group joins here: the
+// reader is built by Run once the topic exists (ADR 0014).
 func NewAnalyticsConsumer(brokers []string, topic, dlqTopic, groupID string, projection returnsperformance.Projection, logger *slog.Logger) *AnalyticsConsumer {
 	return &AnalyticsConsumer{
-		Reader:     kafkago.NewReader(readerConfig(brokers, topic, groupID)),
+		reader:     lazyReader{brokers: brokers, topic: topic, groupID: groupID},
+		wait:       newTopicWait(brokers, topic, logger),
 		Projection: projection,
 		DLQ:        newDomainDLQWriter(brokers),
 		Topic:      topic,
@@ -77,11 +84,15 @@ func NewAnalyticsConsumer(brokers []string, topic, dlqTopic, groupID string, pro
 	}
 }
 
-// Run consumes until ctx is cancelled or the reader fails. A transient failure
+// Run first waits for the topic to exist (ADR 0014), then builds the reader
+// and consumes until ctx is cancelled or the reader fails. A transient failure
 // is retried without a bound (maxAttempts is left at zero on purpose).
 func (c *AnalyticsConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error {
 			return processTraced(ctx, c.Topic, msg, func(ctx context.Context) error { return c.HandleMessage(ctx, msg) })
 		},
@@ -93,9 +104,10 @@ func (c *AnalyticsConsumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader and the dead-letter writer.
+// Close releases the reader (the injected one, or the one Run built) and the
+// dead-letter writer.
 func (c *AnalyticsConsumer) Close() error {
-	err := c.Reader.Close()
+	err := c.reader.close(c.Reader)
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())
 	}
