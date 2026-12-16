@@ -16,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	kafkago "github.com/segmentio/kafka-go"
-
 	"github.com/IQVO/customer-returns/internal/adapters/inbound/kafka"
 )
 
@@ -39,11 +37,9 @@ var consumedEdges = []consumedEdge{
 // with: the reader's own configuration, not a constant restated in a test.
 func subscribedTopic(t *testing.T, c *kafka.Consumer) string {
 	t.Helper()
-	reader, ok := c.Reader.(*kafkago.Reader)
-	if !ok {
-		t.Fatalf("the %s consumer does not read through a kafka-go reader: %T", c.Name, c.Reader)
-	}
-	topic := reader.Config().Topic
+	// The consumer builds its kafka-go reader in Run, after the topic wait
+	// (ADR 0014): ReaderConfigOf is the configuration that reader is built with.
+	topic := kafka.ReaderConfigOf(c).Topic
 	if topic == "" || topic != c.Topic {
 		t.Fatalf("the %s consumer's reader subscribes to %q, its dead-letter topic is derived from %q", c.Name, topic, c.Topic)
 	}

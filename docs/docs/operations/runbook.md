@@ -174,8 +174,10 @@ safe: an event id already in `processed_events` is skipped.
   `AttemptCapReachedMsg`). Later rows are NOT blocked. Re-arm after fixing the cause:
   `UPDATE outbox_events SET attempts = 0 WHERE id = <id>;`
 - **Consumer lag or retry logs.** The four consumed topics belong to their producers;
-  if a producer has not written yet, its topic does not exist and the consumer only logs
-  reader retries - benign. A transient handler failure retries the SAME message with
+  if a producer has not written yet, its topic does not exist and the consumer waits for
+  it before joining its group (INFO `consumed topics do not exist yet`, at most every ~10 s;
+  [ADR 0014](/docs/adr/0014-consumer-groups-wait-for-their-topics-before-joining)) - benign,
+  no restart needed. A transient handler failure retries the SAME message with
   capped exponential backoff up to 5 attempts, then dead-letters it to `<topic>.dlq`; a
   payload that can never be applied (undecodable, or without a field the handler needs) is
   dead-lettered at once (`internal/adapters/inbound/kafka/consumer.go`, `deadletter.go`).

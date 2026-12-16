@@ -27,6 +27,13 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessOn(t, []string{"localhost:9092"})
+}
+
+// newHarnessOn is newHarness over the given brokers (the constructors never
+// dial: the reader is built by Run, after the topic wait).
+func newHarnessOn(t *testing.T, brokers []string) *harness {
+	t.Helper()
 	store := memory.NewStore()
 	clock := &memory.Clock{}
 	clock.Set(now)
@@ -40,10 +47,10 @@ func newHarness(t *testing.T) *harness {
 	logger := slog.New(slog.DiscardHandler)
 	return &harness{
 		store: store, clock: clock,
-		order:  kafka.NewOrderConsumer([]string{"localhost:9092"}, "g", svc, logger),
-		topo:   kafka.NewTopologyConsumer([]string{"localhost:9092"}, "g", svc, logger),
-		src:    kafka.NewSourcingConsumer([]string{"localhost:9092"}, "g", svc, logger),
-		vendor: kafka.NewVendorConsumer([]string{"localhost:9092"}, "g", svc, logger),
+		order:  kafka.NewOrderConsumer(brokers, "g", svc, logger),
+		topo:   kafka.NewTopologyConsumer(brokers, "g", svc, logger),
+		src:    kafka.NewSourcingConsumer(brokers, "g", svc, logger),
+		vendor: kafka.NewVendorConsumer(brokers, "g", svc, logger),
 	}
 }
 
