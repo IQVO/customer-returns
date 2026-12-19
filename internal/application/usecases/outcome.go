@@ -113,14 +113,22 @@ func factOf(e requests.OutcomeSubmitted, unexpected []requests.OutcomeFactLine) 
 	}
 }
 
+// splitFactLines keeps every submitted line on the fact: the unexpected ones
+// as given, every other one as known. A line is matched to its unexpected
+// copy by its whole value, not by its catalog item alone, so an item submitted
+// twice (one line within the authorization, one beyond it) keeps both lines.
 func splitFactLines(e requests.OutcomeSubmitted, unexpected []requests.OutcomeFactLine) ([]requests.OutcomeFactLine, []requests.OutcomeFactLine) {
-	flags := make(map[string]bool, len(unexpected))
+	pending := make(map[requests.OutcomeLine]int, len(unexpected))
 	for _, u := range unexpected {
-		flags[u.CatalogItemID] = true
+		pending[requests.OutcomeLine{
+			CatalogItemID: u.CatalogItemID, OwnerRef: u.OwnerRef,
+			QtyRestockable: u.QtyRestockable, QtyUnsellable: u.QtyUnsellable,
+		}]++
 	}
 	var known []requests.OutcomeFactLine
 	for _, l := range e.Lines {
-		if flags[l.CatalogItemID] {
+		if pending[l] > 0 {
+			pending[l]--
 			continue
 		}
 		known = append(known, requests.OutcomeFactLine{

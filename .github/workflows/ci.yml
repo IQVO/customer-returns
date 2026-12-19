@@ -172,19 +172,21 @@ jobs:
       - name: Integration tests (testcontainers; each test boots its own Postgres/Kafka)
         run: go test -tags=integration ./... -race -count=1
 
-  # Fast, BLOCKING mutation subset: runs on every push/PR so a drop in test
+  # Fast, BLOCKING mutation gate: runs on every push/PR so a drop in test
   # quality (tests that execute but stop asserting) is caught immediately.
-  # Every package under ./internal/domain is run in turn (purchaseorder is the
-  # richest; the loop mirrors `make mutation`). Thresholds/workers/timeout come
-  # from .gremlins.yaml,
-  # so this job, the scheduled `mutation` job below and `make mutation` all
-  # agree. The exhaustive run stays in the `mutation` job.
+  # `make mutation` runs gremlins on every package under ./internal/domain in
+  # turn (the class-A ReturnAuthorization aggregate included; the Makefile's
+  # MUTATION_FAST_PKGS is the one list) and fails on the first package below
+  # the thresholds in .gremlins.yaml, so this job, the scheduled `mutation`
+  # job below and `make mutation` all agree. `ulimit -v` caps a runaway
+  # mutant (an unbounded loop) so it dies as KILLED instead of exhausting the
+  # runner. The exhaustive run stays in the `mutation` job.
   # ============================================================
   # CLASSIFICATION: TEST QUALITY (MUTATION TESTING, fast subset)
   # ============================================================
   mutation-fast:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -194,10 +196,8 @@ jobs:
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (every domain package)
         run: |
-          for pkg in ./internal/domain/*/; do
-            echo "=== $pkg ==="
-            gremlins unleash "$pkg"
-          done
+          ulimit -v 4000000
+          make mutation
 
   mutation:
     runs-on: ubuntu-latest
@@ -214,7 +214,9 @@ jobs:
       - name: Install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (domain layer)
-        run: gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
+        run: |
+          ulimit -v 4000000
+          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
       - name: Open or refresh the harness:red issue on a scheduled failure
         if: failure() && github.event_name == 'schedule'
         env:
@@ -254,7 +256,7 @@ jobs:
         run: |
           go test ./internal/domain/... -coverprofile=/tmp/cov.out -covermode=atomic
           go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30 > /tmp/gremlins.log 2>&1 || true
+          (ulimit -v 4000000; gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30 > /tmp/gremlins.log 2>&1) || true
           echo "### coverage-quality" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/coverage-quality.py /tmp/cov.out /tmp/gremlins.log | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Open or refresh the harness:red issue on a scheduled failure
