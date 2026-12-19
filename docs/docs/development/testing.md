@@ -86,13 +86,23 @@ fitness tests enforce this (`TestPostgresIntegrationTestsUseTestcontainers`, `Te
 - CI `api-lint` runs Spectral on `apis/openapi.yaml` (`.spectral.yaml`) and `apis/asyncapi.yaml`
   (`.spectral.asyncapi.yaml`) with `--fail-severity=warn`.
 
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following the
+fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestReturnAuthorizationModelProp` and `TestServiceModelProp` in `internal/application/usecases`) each run random
+command sequences against an independent model and check every return, error, event and invariant, with a `...Coverage`
+twin that fails when an action never ran. `make prop` runs every property test at 1000 checks per property (only the
+packages that import rapid). These tests are what the per-PR mutation job measures (next section).
+
 ## Mutation testing
 
 `.gremlins.yaml` sets one worker, timeout coefficient 30, and thresholds **efficacy 99** and **mutant-coverage 97**.
 The file records the last measurement (2026-11-15): `network` and `shared` at 100 % / 100 %; `returnauthorization` 88
-killed, 0 lived, 2 not covered (efficacy 100 %, mutator coverage 97.78 %). `make mutation` runs gremlins on
-`internal/domain/returnauthorization` (the fast subset); `make mutation-full` on all of `internal/domain`; the CI
-`mutation-fast` job loops over every package under `internal/domain`.
+killed, 0 lived, 2 not covered (efficacy 100 %, mutator coverage 97.78 %). `make mutation` and the CI
+`mutation-fast` job run gremlins once per package under `internal/domain` (the Makefile's `MUTATION_FAST_PKGS`:
+`network`, `returnauthorization`, `returnsperformance`, `shared`); `make mutation-full` runs all of `internal/domain`
+at once. `MUTATION.md` has the current per-package numbers.
 gremlins is pinned to v0.6.0.
 
 ## Architecture fitness tests
