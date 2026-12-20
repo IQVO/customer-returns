@@ -16,7 +16,7 @@ from the source, not from a captured session.
 
 - Go (version in `go.mod`), `make`, `curl`, `psql`.
 - A reachable PostgreSQL. The service owns its own database and runs its embedded migrations at boot.
-- A reachable Kafka broker. There is **one** broker platform-wide; from the kind cluster it is reachable at
+- A reachable Kafka broker. There is **one** broker platform-wide; from the k3s cluster it is reachable at
   `localhost:9092`.
 - Docker only for `make integration` (testcontainers boots its own Postgres and Kafka there).
 - `golangci-lint` for `make lint`; `lefthook install` once per clone wires the git hooks.
