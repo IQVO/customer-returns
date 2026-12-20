@@ -212,7 +212,7 @@ Deploy with `charts/customer-returns`. Values that matter: `config.*` (the env a
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
 - **BDD**: `make bdd` — godog scenarios in `features/`.
 - **Integration**: `make integration` — testcontainers Postgres + Kafka: the repositories, the outbox relay, the consumers, the idempotency poison path, the full e2e of `cmd/api` against real Postgres/Kafka and the real reverse-label stub, and the mcp/a2a binaries reading what the API wrote.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per `internal/domain` package, as the blocking CI job `mutation-fast`) / `make mutation-full` (`./internal/domain`) — config in `.gremlins.yaml`, per-package numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/` (hexagonal rule, CloudEvents-only, catalogue, Kafka rules, read-only MCP/A2A, the PII sensor).
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `file-length`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `helm-lint`, `chart-tests`, `arch-test` and `pinned-contracts` on every push and PR; the exhaustive `mutation` job and the advisory `drift` sensor run on schedule; `docker-publish` pushes the image and `release` tags and publishes the chart.
