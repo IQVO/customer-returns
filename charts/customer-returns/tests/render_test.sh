@@ -138,6 +138,15 @@ tagged="$(helm template "$release" "$chart_dir" "${base[@]}" --set image.tag=v9.
 [[ "$(env_value "$tagged" OTEL_SERVICE_NAME)" == "inbound" ]] || fail "OTEL_SERVICE_NAME must follow otel.serviceName"
 [[ "$(env_value "$tagged" OTEL_EXPORTER_OTLP_ENDPOINT)" == "http://collector:4317" ]] || fail "OTEL_EXPORTER_OTLP_ENDPOINT must follow otel.endpoint"
 [[ "$(env_value "$tagged" ENVIRONMENT)" == "staging" ]] || fail "ENVIRONMENT must follow environment"
+# mcp and a2a follow the top-level environment unless they set their own.
+for component in mcp a2a; do
+  inherited="$(helm template "$release" "$chart_dir" "${base[@]}" --set "$component.enabled=true" --set environment=staging \
+    --show-only "templates/$component-deployment.yaml")"
+  [[ "$(env_value "$inherited" ENVIRONMENT)" == "staging" ]] || fail "$component ENVIRONMENT must follow environment"
+  overridden="$(helm template "$release" "$chart_dir" "${base[@]}" --set "$component.enabled=true" --set "$component.environment=qa" \
+    --show-only "templates/$component-deployment.yaml")"
+  [[ "$(env_value "$overridden" ENVIRONMENT)" == "qa" ]] || fail "$component.environment must override environment"
+done
 # otel.enabled=false renders no OTEL_* env (SERVICE_VERSION stays: it also labels the logs' build).
 otel_off="$(helm template "$release" "$chart_dir" "${base[@]}" --set otel.enabled=false --set mcp.enabled=true --set a2a.enabled=true \
   --set analytics.enabled=true --set analytics.database.projectorUrl=postgres://projector@example.invalid:5432/analytics)"

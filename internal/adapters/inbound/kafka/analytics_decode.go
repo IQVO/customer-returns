@@ -52,13 +52,13 @@ type analyticsData struct {
 func toEvent(kind returnsperformance.Kind, evt ce.Event) (returnsperformance.Event, error) {
 	var d analyticsData
 	if err := evt.DataAs(&d); err != nil {
-		return returnsperformance.Event{}, fmt.Errorf("decode %s %s data: %w", kind, evt.ID(), err)
+		return returnsperformance.Event{}, fmt.Errorf("decode %s %s data: %w", kind, evt.ID(), decodeFailure(evt.Data(), new(analyticsData)))
 	}
 	if d.AuthorizationID == "" || d.AuthorizationID != evt.Subject() {
-		return returnsperformance.Event{}, fmt.Errorf("%s %s: the aggregate id %q does not match the subject %q", kind, evt.ID(), d.AuthorizationID, evt.Subject())
+		return returnsperformance.Event{}, fmt.Errorf("%s %s: the aggregate id does not match the subject", kind, evt.ID())
 	}
 	if kind == returnsperformance.KindCompleted && d.Outcome != outcomeReceived {
-		return returnsperformance.Event{}, fmt.Errorf("%s %s: outcome %q is not %s", kind, evt.ID(), d.Outcome, outcomeReceived)
+		return returnsperformance.Event{}, fmt.Errorf("%s %s: outcome is not %s", kind, evt.ID(), outcomeReceived)
 	}
 	e := returnsperformance.Event{
 		Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(), AuthorizationID: d.AuthorizationID,

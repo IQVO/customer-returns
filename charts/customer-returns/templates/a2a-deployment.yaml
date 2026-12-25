@@ -75,7 +75,7 @@ spec:
             - name: SERVICE_VERSION
               value: {{ .Values.a2a.serviceVersion | default .Values.image.tag | default .Chart.AppVersion | quote }}
             - name: ENVIRONMENT
-              value: {{ .Values.a2a.environment | quote }}
+              value: {{ .Values.a2a.environment | default .Values.environment | quote }}
             {{- if .Values.otel.enabled }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.otel.endpoint | quote }}

@@ -74,7 +74,7 @@ internal/
     inbound/mcp/             the two read-only MCP tools
     inbound/a2a/             the one read-only A2A skill
     inbound/reportshttp/     the read-only /reports/* routes of cmd/reports
-    inbound/requestlog/      the request log line
+    httpobs/                 the HTTP observability chain
     outbound/postgres/       pgxpool repos, embedded golang-migrate, UnitOfWork
     outbound/analyticsstore/ analytical-database writer and reader (+ in-memory twin)
     outbound/outbox/         transactional outbox writer + relay
