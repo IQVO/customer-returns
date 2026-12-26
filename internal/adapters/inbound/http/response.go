@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+
+	"github.com/IQVO/customer-returns/internal/application/errdesc"
 )
 
 // maxBodyBytes bounds a request body: an inbound plan or a carton is far below
@@ -63,7 +65,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	p := problemFor(err)
 	detail := err.Error()
 	if p == internalProblem {
-		slog.ErrorContext(r.Context(), "request failed", "error", sanitizeLog(err.Error()), "method", logReplacer.Replace(r.Method), "path", sanitizeLog(r.URL.Path))
+		slog.ErrorContext(r.Context(), "request failed", "error", errdesc.Describe(err), "method", logReplacer.Replace(r.Method), "path", sanitizeLog(r.URL.Path))
 		detail = "an unexpected error occurred"
 	}
 	writeProblem(w, r, p, detail)

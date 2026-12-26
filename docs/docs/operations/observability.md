@@ -9,7 +9,7 @@ description: "OpenTelemetry metrics, traces and structured logs of the five cust
 # Observability
 
 All five binaries (`cmd/api`, `cmd/mcp`, `cmd/a2a`, `cmd/projector`, `cmd/reports`) follow the same fleet observability
-standard ([ADR 0008](/docs/adr/0008-fleet-observability-standard)): OpenTelemetry traces and metrics pushed over
+standard ([ADR 0008](/docs/adr/0008-fleet-observability-standard), [ADR 0015](/docs/adr/0015-fleet-observability-standard-v2)): OpenTelemetry traces and metrics pushed over
 OTLP/gRPC to a Collector, JSON logs on stdout that carry `trace_id` and `span_id`, and no Prometheus scrape endpoint.
 Export never blocks boot: the gRPC exporters connect lazily, so an absent Collector costs telemetry, never availability.
 
@@ -35,7 +35,7 @@ Metrics are pushed every 15 s by a periodic reader. Traces use a batch span proc
 | Instrument | Type | Unit | Attributes | Emitted by | Source |
 | --- | --- | --- | --- | --- | --- |
 | `customer_returns.return.authorized` | counter (Int64) | `{return}` | `outcome` = `authorized` (with `disposition` = `KEEP`, `NEAREST_RETURNS_CENTER` or `ORIGIN_NODE`) or `rejected` (with `reason` = the problem slug, for example `group-not-shipped`, `no-return-destination`, `validation-failed`) | `cmd/api` | `internal/adapters/outbound/telemetry/return_metrics.go`, behind the `ports.ReturnMetrics` port the authorize use case records on |
-| `http.server.request.duration` | histogram (Float64) | `s` | `http.method`, `http.scheme`, `http.route` (chi route pattern, never the raw path); no status code | all five binaries (the projector on its admin port) | otelchi `metric` package, wired in `internal/adapters/inbound/http/server.go`, `internal/adapters/inbound/reportshttp/server.go`, `cmd/mcp/router.go`, `cmd/a2a/router.go`, `cmd/projector/main.go` |
+| `http.server.request.duration` | histogram (Float64) | `s` | `http.method`, `http.scheme`, `http.route` (chi route pattern, never the raw path); no status code | all five binaries (the projector on its admin port) | otelchi `metric` package (also `http.server.active_requests`), wired by `internal/adapters/httpobs/observability.go` |
 | Go runtime metrics (`go.goroutine.count`, `go.memory.used`, GC and heap series) | gauges / counters | per the OTel Go runtime instrumentation | runtime-defined | all five binaries | `runtime.Start` in `telemetry.Setup` (`go.opentelemetry.io/contrib/instrumentation/runtime`) |
 
 The histogram uses the SDK's default buckets (no explicit bucket view is registered).
@@ -53,9 +53,13 @@ reports' `GET /reports/freshness` answers `lagSeconds` instead). The [Runbook](/
 
 | Span | Created by | Notes |
 | --- | --- | --- |
-| Server span per HTTP request, named after the chi route pattern | `otelchi.Middleware` in every router (REST, reports, MCP, A2A, projector admin) | One span name per route, not per id. Mounted before the request logger so log lines carry its ids. |
-| `<topic> process` (kind `CONSUMER`) | `processTraced` in `internal/adapters/inbound/kafka/tracing.go` | Used by the four `cmd/api` consumers and the analytics consumer of `cmd/projector`. Attributes `messaging.system=kafka`, `messaging.destination.name`, `messaging.operation.name=process`. Parented on the `traceparent` header of the message, a new trace when absent. A handler error is recorded on the span with status `Error`. |
-| `a2a.skill <skill>` | `internal/adapters/inbound/a2a/skills.go` | Attribute `a2a.skill`. Status `Error` when the skill answers a problem. |
+| Server span per HTTP request, named after the chi route pattern | `otelchi.Middleware` in every router (REST, reports, MCP, A2A, projector admin) | One span name per route, not per id. Mounted before the request logger so log lines carry its ids. `/healthz` and `/readyz` are excluded. |
+| `<topic> process` (kind `CONSUMER`) | `processTraced` in `internal/adapters/inbound/kafka/tracing.go` | Used by the four `cmd/api` consumers and the analytics consumer of `cmd/projector`. Attributes `messaging.system=kafka`, `messaging.destination.name`, `messaging.operation.name=process`. Parented on the `traceparent` header of the message, a new trace when absent. A handler error is recorded on the span with status `Error`, without quoted values. |
+| `<topic> publish` (kind `PRODUCER`) | `internal/adapters/kafka/producerspan` | One per message of the outbox relay (continues the trace stored in the row) and per dead-letter write (child of the failed consume span). |
+| `mcp.tool <tool>` | `internal/adapters/inbound/mcp/tracing.go` | One per `tools/call`; unregistered names report as `unknown`. |
+| `HTTP POST` (client) | `otelhttp` in `internal/adapters/outbound/labels` | The reverse-label call, with `traceparent`. |
+| Postgres query spans and `pgxpool.*` metrics | `otelpgx` on every pool | Statement text only, never bound values. |
+| `a2a.skill <skill>` | `internal/adapters/inbound/a2a/skills.go` | Attribute `a2a.skill`. Status `Error` (the problem title) when the skill answers a problem; unadvertised ids report as `unknown`. |
 
 Trace propagation across the outbox: when a use case appends an event, `internal/adapters/outbound/postgres/outbox_repository.go`
 injects the active span's `traceparent` into the row's headers, and the relay puts it on the Kafka message. Consumers of
@@ -70,7 +74,7 @@ span (the `*Context` slog calls). Boot, shutdown and background-loop lines have 
 | Where | Level | `msg` | Fields |
 | --- | --- | --- | --- |
 | Request (every HTTP binary) | INFO / WARN (4xx) / ERROR (5xx) | `http request` | `method`, `route` (pattern or `unmatched`), `status`, `duration_ms`, `bytes`, `request_id`. `/healthz` and `/readyz` are not logged. |
-| REST | ERROR | `request failed` (an unmapped error, answered 500 `internal-error`) | `error`, `method`, `path` (CR and LF removed by `sanitizeLog`, `internal/adapters/inbound/http/logsafe.go`) |
+| REST | ERROR | `request failed` (an unmapped error, answered 500 `internal-error`) | `error`, `method`, `path` (`error` without quoted values, `internal/application/errdesc`; CR and LF removed) |
 | MCP / A2A | ERROR | `mcp tool failed with an unexpected error`, `a2a skill failed` | `error` |
 | Boot | INFO | `telemetry configured` | `service_name`, `otlp_endpoint` |
 | Boot | INFO | `postgres adapters configured` (`cmd/api`), `postgres repositories configured` (`cmd/mcp`, `cmd/a2a`), `http server listening` | `addr` |

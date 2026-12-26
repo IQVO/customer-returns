@@ -28,15 +28,15 @@ func (d Deps) registerResources(server *mcp.Server) {
 		Name:        "return-authorization",
 		Description: "One return authorization: disposition, method, state, lines with prices and owner refs, linked reverse labels, expiry.",
 		MIMEType:    mimeTypeJSON,
-	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		id := resourceAuthorizationID(req.Params.URI)
-		view, err := d.Reads.GetReturnAuthorization(context.Background(), returnauthorization.ID(id))
+		view, err := d.Reads.GetReturnAuthorization(ctx, returnauthorization.ID(id))
 		if err != nil {
-			return nil, mapError(context.Background(), err)
+			return nil, mapError(ctx, err)
 		}
 		encoded, err := json.Marshal(authorizationPayload(view))
 		if err != nil {
-			return nil, mapError(context.Background(), err)
+			return nil, mapError(ctx, err)
 		}
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{

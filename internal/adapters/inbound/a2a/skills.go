@@ -18,6 +18,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 
+	"github.com/IQVO/customer-returns/internal/application/errdesc"
 	"github.com/IQVO/customer-returns/internal/application/ports"
 	"github.com/IQVO/customer-returns/internal/application/views"
 	"github.com/IQVO/customer-returns/internal/domain/returnauthorization"
@@ -57,16 +58,25 @@ func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Even
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+spanSkill(req.Skill))
 	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
+	span.SetAttributes(attribute.String("a2a.skill", spanSkill(req.Skill)))
 
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		span.SetStatus(codes.Error, problem.Title) // Detail repeats client input
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: &dto}, dto.Summary())
+}
+
+// spanSkill bounds the client-chosen skill id to the advertised ones, so it
+// can never invent span names.
+func spanSkill(id string) string {
+	if id == skillGetReturnAuthorization {
+		return id
+	}
+	return "unknown"
 }
 
 // run dispatches one validated request to its skill.
@@ -92,7 +102,7 @@ func (d Deps) getReturnAuthorization(ctx context.Context, rawArgs json.RawMessag
 	}
 	v, err := d.Reads.GetReturnAuthorization(ctx, returnauthorization.ID(id))
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, "return authorization", "authorizationId", id)
+		return skillDTO{}, problemFromUseCase(ctx, err, "return authorization", "authorizationId", id)
 	}
 	dto := toAuthorizationDTO(v)
 	summary := summarizeAuthorization(dto)
@@ -166,7 +176,7 @@ func decodeStrict(raw []byte, dst any) error {
 // validation-failed and anything unrecognised is 500 internal-error (the
 // 409 classes belong to writes this read-only agent does not offer). The
 // detail is adapter-owned text; the 500 never leaks the internal error.
-func problemFromUseCase(err error, what, idName, id string) *problem {
+func problemFromUseCase(ctx context.Context, err error, what, idName, id string) *problem {
 	switch {
 	case errors.Is(err, ports.ErrNotFound):
 		return &problem{Type: "not-found", Title: "Not found", Status: 404,
@@ -174,7 +184,7 @@ func problemFromUseCase(err error, what, idName, id string) *problem {
 	case errors.Is(err, shared.ErrValidation):
 		return &problem{Type: "validation-failed", Title: "Validation failed", Status: 422, Detail: err.Error()}
 	default:
-		slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "error", errdesc.Describe(err))
 		return &problem{Type: "internal-error", Title: "Internal server error", Status: 500,
 			Detail: "the skill failed; see server logs (trace id in the response metadata)"}
 	}

@@ -26,7 +26,7 @@ nothing from the rest of the module, and only `cmd/` wires the layers together. 
 | Inbound adapter | `internal/adapters/inbound/mcp` | The two read-only MCP tools, one resource and one prompt. |
 | Inbound adapter | `internal/adapters/inbound/a2a` | The one read-only A2A skill and the Agent Card. |
 | Inbound adapter | `internal/adapters/inbound/reportshttp` | The read-only `/reports/*` routes of `cmd/reports`. |
-| Inbound adapter | `internal/adapters/inbound/requestlog` | The access-log middleware shared by the routers. |
+| Adapter | `internal/adapters/httpobs` | The HTTP observability chain shared by the routers. |
 | Outbound adapter | `internal/adapters/outbound/postgres` | pgxpool repositories, unit of work (`pgtx`), outbox and inbox repositories, embedded migrations. |
 | Outbound adapter | `internal/adapters/outbound/analyticsstore` | The analytical-database writer and reader (+ an in-memory twin held to one contract suite). |
 | Outbound adapter | `internal/adapters/outbound/kafka` | `Encoder` (domain event to CloudEvents outbox message), `NewWriter`, `RelaySink`, the Kafka half of `/readyz`. |

@@ -2,11 +2,13 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	segmentio "github.com/segmentio/kafka-go"
 
+	"github.com/IQVO/customer-returns/internal/adapters/kafka/producerspan"
 	"github.com/IQVO/customer-returns/internal/application/outbox"
 )
 
@@ -57,8 +59,10 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 		return nil
 	}
 	out := make([]segmentio.Message, len(msgs))
+	ends := make([]func(error), 0, len(msgs))
 	for i, m := range msgs {
 		if m.Topic == "" {
+			endAll(ends, errNoTopic)
 			return fmt.Errorf("kafka relay sink: message %d (%s) has no topic", i, m.EventType)
 		}
 		headers := make([]segmentio.Header, len(m.Headers))
@@ -66,11 +70,23 @@ func (s *RelaySink) Send(ctx context.Context, msgs ...outbox.Message) error {
 			headers[j] = segmentio.Header{Key: h.Key, Value: []byte(h.Value)}
 		}
 		out[i] = segmentio.Message{Topic: m.Topic, Key: m.Key, Value: m.Value, Headers: headers}
+		ends = append(ends, producerspan.Start(producerspan.Stored(ctx, &out[i]), m.Topic, &out[i]))
 	}
-	if err := s.writer.WriteMessages(ctx, out...); err != nil {
+	err := s.writer.WriteMessages(ctx, out...)
+	endAll(ends, err)
+	if err != nil {
 		return fmt.Errorf("kafka relay sink: write %d message(s): %w", len(out), err)
 	}
 	return nil
+}
+
+// errNoTopic marks the spans of a batch refused before it was written.
+var errNoTopic = errors.New("message without a topic")
+
+func endAll(ends []func(error), err error) {
+	for _, end := range ends {
+		end(err)
+	}
 }
 
 // Close releases the underlying Kafka writer.

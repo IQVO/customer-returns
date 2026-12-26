@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	"github.com/IQVO/customer-returns/internal/application/ports"
 	"github.com/IQVO/customer-returns/internal/application/requests"
 )
@@ -32,7 +34,11 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 10 * time.Second}
 	}
-	return &Client{base: strings.TrimRight(strings.TrimSpace(baseURL), "/"), http: httpClient}
+	// A copy: the caller's client is never mutated. Trace context goes out
+	// and every call gets a client span.
+	traced := *httpClient
+	traced.Transport = otelhttp.NewTransport(httpClient.Transport)
+	return &Client{base: strings.TrimRight(strings.TrimSpace(baseURL), "/"), http: &traced}
 }
 
 var _ ports.LabelIssuer = (*Client)(nil)

@@ -26,6 +26,8 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/IQVO/customer-returns/internal/adapters/kafka/cloudevents"
 	"github.com/IQVO/customer-returns/internal/domain/returnsperformance"
@@ -44,6 +46,9 @@ const (
 // skipWarnEvery bounds the WARN lines for skipped messages: the first skip is
 // logged, then at most one line per interval carrying the number suppressed.
 func skipWarnEvery() time.Duration { return time.Minute }
+
+// errUnknownType is why a CloudEvent of a type nobody here knows is skipped.
+var errUnknownType = errors.New("unknown CloudEvents type")
 
 // AnalyticsConsumer is the projector's consumer; see the file comment for the
 // outcome of each message.
@@ -119,13 +124,13 @@ func (c *AnalyticsConsumer) Close() error {
 func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Message) error {
 	evt, err := cloudevents.Decode(msg.Value)
 	if err != nil {
-		c.skipped(ctx, msg, err)
+		c.skipped(ctx, msg, cloudevents.ErrNotCloudEvent)
 		return nil
 	}
 	kind, projected := projectedKinds()[evt.Type()]
 	if !projected {
 		if !acknowledgedTypes()[evt.Type()] {
-			c.skipped(ctx, msg, fmt.Errorf("unknown CloudEvents type %q", evt.Type()))
+			c.skipped(ctx, msg, errUnknownType)
 		}
 		return nil
 	}
@@ -167,6 +172,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 // lets the loop commit past it. A DLQ write failure is returned (transient: the
 // loop retries the message), so a poison message is never lost.
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
+	trace.SpanFromContext(ctx).SetStatus(codes.Error, sanitizeErr(cause))
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
 		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
 	if err := publishDeadLetter(ctx, c.DLQ, c.DLQTopic, msg, cause); err != nil {

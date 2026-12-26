@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IQVO/customer-returns/internal/application/errdesc"
 	"github.com/IQVO/customer-returns/internal/domain/returnsperformance"
 )
 
@@ -93,6 +94,6 @@ var logSafe = strings.NewReplacer("\n", " ", "\r", " ")
 
 // writeInternal logs err and answers a 500 whose detail never leaks it.
 func writeInternal(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "report query failed", "error", logSafe.Replace(err.Error()), "path", logSafe.Replace(r.URL.Path))
+	slog.ErrorContext(r.Context(), "report query failed", "error", errdesc.Describe(err), "path", logSafe.Replace(r.URL.Path))
 	writeProblem(w, r, internalError, "an unexpected error occurred")
 }
