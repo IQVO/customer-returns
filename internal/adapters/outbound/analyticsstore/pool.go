@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/IQVO/customer-returns/analytics"
+	"github.com/IQVO/customer-returns/internal/adapters/outbound/pgtrace"
 )
 
 const (
@@ -65,7 +66,7 @@ func newPool(ctx context.Context, databaseURL string, conns int32, timeout strin
 		return err
 	}
 	// Statement text only, never bound argument values.
-	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
+	cfg.ConnConfig.Tracer = pgtrace.New()
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
