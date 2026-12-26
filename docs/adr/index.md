@@ -27,6 +27,7 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0012](./0012-analytics-read-side-and-return-rate-facts.md) | Analytics read side and return-rate facts | Accepted (2026-11-17) |
 | [0013](./0013-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-19) |
 | [0014](./0014-consumer-groups-wait-for-their-topics-before-joining.md) | Consumer groups wait for their topics before joining: each consumer builds its kafka-go reader only after a topic metadata poll (no upper bound, clean cancel; `/readyz` unchanged) | Accepted (2026-12-14) |
+| [0015](./0015-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25) |
 
 There is no ADR 0007: the number was never used. It is reserved for a web remote this repository does not have
 (ADR 0012 and ADR 0013 each record that 0007 is not reused).

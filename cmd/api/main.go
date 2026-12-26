@@ -44,6 +44,7 @@ import (
 
 	inboundhttp "github.com/IQVO/customer-returns/internal/adapters/inbound/http"
 	"github.com/IQVO/customer-returns/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/customer-returns/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the HTTP server's graceful drain.
@@ -219,5 +220,5 @@ func newLogger(level string) *slog.Logger {
 	default:
 		lvl = slog.LevelInfo
 	}
-	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl, ReplaceAttr: errdesc.ReplaceAttr})))
 }

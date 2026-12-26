@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IQVO/customer-returns/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/customer-returns/internal/application/errdesc"
 )
 
 // telemetryFlushTimeout bounds the final export attempt on shutdown.
@@ -45,5 +46,5 @@ func newLogger(level string) *slog.Logger {
 	case "error":
 		lvl = slog.LevelError
 	}
-	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})))
+	return slog.New(telemetry.WithTraceContext(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl, ReplaceAttr: errdesc.ReplaceAttr})))
 }

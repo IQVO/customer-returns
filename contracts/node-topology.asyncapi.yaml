@@ -20,17 +20,19 @@ info:
       description: Events raised by the ServiceArea aggregate.
     - name: region
       description: Events raised by the Region aggregate.
+    - name: disruption
+      description: Events raised by the Disruption aggregate.
   description: |
     Event catalog for the **node-topology** bounded context of the retail
     network (logistics tier): the authoritative registry of nodes, their
     declared operational profiles, the directed lanes between them, the regions
     and which delivery station serves which postal prefix (ADR 0001, ADR 0002).
 
-    **Published.** Ten events, all on the topic `retailnetwork.node-topology.events`,
+    **Published.** Fourteen events, all on the topic `retailnetwork.node-topology.events`,
     through a **transactional outbox**: the aggregate row and its already-encoded
     events are written in ONE database transaction and an always-on relay drains
     them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox
-    row, so a retry republishes the same `id`). The eleven types are catalogued in
+    row, so a retry republishes the same `id`). The fourteen types are catalogued in
     ADR 0004.
 
     **Consumed.** None (ADR 0003). The context consumes no Kafka topic and calls
@@ -47,7 +49,7 @@ info:
     (`urn:retailnetwork:node-topology:events:<EventName>:v1`) are all required.
     Kafka key = the subject, so one aggregate's events stay ordered on one
     partition. Type = `com.retailnetwork.logistics.node-topology.<entity>.<EventName>`
-    with entity `node`, `lane`, `servicearea` or `region`. A breaking payload
+    with entity `node`, `lane`, `servicearea`, `region` or `disruption`. A breaking payload
     change is a new `.v2` type, never a mutation. Dispatch on the full `type`,
     ignore unknown types, dedupe on `id`.
 
@@ -72,7 +74,7 @@ channels:
     title: node-topology integration topic
     description: |
       This service's integration topic. Written by the outbox relay; key =
-      subject (nodeId, laneId, postalPrefix or regionId). Every message carries
+      subject (nodeId, laneId, postalPrefix, regionId or disruptionId). Every message carries
       the CloudEvents content-type header. Dispatch on the full `type`, ignore
       unknown types, dedupe on `id`.
     messages:
@@ -98,15 +100,21 @@ channels:
         $ref: "#/components/messages/ServiceAreaAssigned"
       RegionDefined:
         $ref: "#/components/messages/RegionDefined"
+      DisruptionDeclared:
+        $ref: "#/components/messages/DisruptionDeclared"
+      DisruptionRevised:
+        $ref: "#/components/messages/DisruptionRevised"
+      DisruptionEnded:
+        $ref: "#/components/messages/DisruptionEnded"
 
 operations:
   publishNodeTopologyEvents:
     action: send
     title: Publish node-topology events
-    summary: Publish the eleven node-topology events through the transactional outbox.
+    summary: Publish the fourteen node-topology events through the transactional outbox.
     description: |
-      The service sends every event of its four aggregates (Node, Lane,
-      ServiceArea, Region) to `retailnetwork.node-topology.events`. Consumers
+      The service sends every event of its five aggregates (Node, Lane,
+      ServiceArea, Region, Disruption) to `retailnetwork.node-topology.events`. Consumers
       route on the full `type`.
     tags:
       - name: node-topology
@@ -124,6 +132,9 @@ operations:
       - $ref: "#/channels/nodeTopologyEvents/messages/LaneEmissionDeclared"
       - $ref: "#/channels/nodeTopologyEvents/messages/ServiceAreaAssigned"
       - $ref: "#/channels/nodeTopologyEvents/messages/RegionDefined"
+      - $ref: "#/channels/nodeTopologyEvents/messages/DisruptionDeclared"
+      - $ref: "#/channels/nodeTopologyEvents/messages/DisruptionRevised"
+      - $ref: "#/channels/nodeTopologyEvents/messages/DisruptionEnded"
 
 components:
   messages:
@@ -499,6 +510,99 @@ components:
               code: "SE"
               name: "Southeast"
 
+    DisruptionDeclared:
+      name: DisruptionDeclared
+      title: Disruption declared
+      summary: Part of the network is expected to run late for a span of time.
+      description: "`type` = `com.retailnetwork.logistics.node-topology.disruption.DisruptionDeclared`; subject and key = the disruptionId. Raised by DeclareDisruption. The span ends by itself at `endsAt` with no further event, so a consumer honours `startsAt` and `endsAt` itself. No node or lane changes status. Keep the highest `revision` per disruption; DisruptionEnded is terminal."
+      contentType: application/cloudevents+json
+      tags:
+        - name: disruption
+      payload:
+        $ref: "#/components/schemas/DisruptionForecastEvent"
+      examples:
+        - name: disruptionDeclared
+          summary: A two day strike on one lane.
+          payload:
+            specversion: "1.0"
+            id: "0b7d7f0e-51c3-4c3b-a2a8-7a3f9a0d1e11"
+            source: "/retailnetwork/node-topology"
+            type: "com.retailnetwork.logistics.node-topology.disruption.DisruptionDeclared"
+            subject: "disruption-5b20"
+            time: "2026-12-25T09:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:node-topology:events:DisruptionDeclared:v1"
+            data:
+              disruptionId: "disruption-5b20"
+              revision: 1
+              kind: "STRIKE"
+              nodeIds: []
+              laneIds: ["lane-7c1e"]
+              regionIds: []
+              startsAt: "2026-12-26T00:00:00Z"
+              endsAt: "2026-12-28T00:00:00Z"
+              expectedDelayMinutes: 1440
+
+    DisruptionRevised:
+      name: DisruptionRevised
+      title: Disruption revised
+      summary: The scope, span or expected delay of a disruption was replaced.
+      description: "`type` = `com.retailnetwork.logistics.node-topology.disruption.DisruptionRevised`; subject and key = the disruptionId. Raised by ReviseDisruption. Carries the whole new forecast, not a delta; `revision` strictly increases (gaps are possible)."
+      contentType: application/cloudevents+json
+      tags:
+        - name: disruption
+      payload:
+        $ref: "#/components/schemas/DisruptionForecastEvent"
+      examples:
+        - name: disruptionRevised
+          summary: The strike is expected to last one more day.
+          payload:
+            specversion: "1.0"
+            id: "8a0c2d55-6a3e-4f0e-9a1d-2b7c5e4f9a22"
+            source: "/retailnetwork/node-topology"
+            type: "com.retailnetwork.logistics.node-topology.disruption.DisruptionRevised"
+            subject: "disruption-5b20"
+            time: "2026-12-26T09:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:node-topology:events:DisruptionRevised:v1"
+            data:
+              disruptionId: "disruption-5b20"
+              revision: 2
+              kind: "STRIKE"
+              nodeIds: []
+              laneIds: ["lane-7c1e"]
+              regionIds: []
+              startsAt: "2026-12-26T00:00:00Z"
+              endsAt: "2026-12-29T00:00:00Z"
+              expectedDelayMinutes: 1440
+
+    DisruptionEnded:
+      name: DisruptionEnded
+      title: Disruption ended
+      summary: A disruption was ended and has no effect from now on.
+      description: "`type` = `com.retailnetwork.logistics.node-topology.disruption.DisruptionEnded`; subject and key = the disruptionId. Raised by EndDisruption. Terminal: ignore any later delivery of an earlier revision."
+      contentType: application/cloudevents+json
+      tags:
+        - name: disruption
+      payload:
+        $ref: "#/components/schemas/DisruptionEndedEvent"
+      examples:
+        - name: disruptionEnded
+          summary: The strike was called off.
+          payload:
+            specversion: "1.0"
+            id: "c4e1a9b2-7d30-4b8a-8f66-1e2d3c4b5a33"
+            source: "/retailnetwork/node-topology"
+            type: "com.retailnetwork.logistics.node-topology.disruption.DisruptionEnded"
+            subject: "disruption-5b20"
+            time: "2026-12-27T09:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:node-topology:events:DisruptionEnded:v1"
+            data:
+              disruptionId: "disruption-5b20"
+              revision: 3
+              endedAt: "2026-12-27T09:00:00Z"
+
   schemas:
     CloudEventEnvelope:
       type: object
@@ -508,7 +612,7 @@ components:
         id: { type: string, format: uuid }
         source: { type: string, const: /retailnetwork/node-topology }
         type: { type: string }
-        subject: { type: string, description: The aggregate root id (nodeId, laneId, postalPrefix or regionId). }
+        subject: { type: string, description: The aggregate root id (nodeId, laneId, postalPrefix, regionId or disruptionId). }
         time: { type: string, format: date-time }
         datacontenttype: { type: string, const: application/json }
         dataschema: { type: string }
@@ -789,3 +893,35 @@ components:
                 regionId: { type: string }
                 code: { type: string, description: Unique short code. }
                 name: { type: string }
+
+    DisruptionForecastEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [disruptionId, revision, kind, nodeIds, laneIds, regionIds, startsAt, endsAt, expectedDelayMinutes]
+              properties:
+                disruptionId: { type: string }
+                revision: { type: integer, minimum: 1, description: "Strictly increasing per disruption; keep the highest." }
+                kind: { type: string, enum: [WEATHER, STRIKE, CLOSURE, OTHER] }
+                nodeIds: { type: array, items: { type: string }, description: "Disrupted nodes; may be empty." }
+                laneIds: { type: array, items: { type: string }, description: "Disrupted lanes; may be empty." }
+                regionIds: { type: array, items: { type: string }, description: "Disrupted regions (all their member nodes); may be empty." }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time, description: "The effect stops here by itself, with no event." }
+                expectedDelayMinutes: { type: integer, minimum: 1, maximum: 20160 }
+
+    DisruptionEndedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [disruptionId, revision, endedAt]
+              properties:
+                disruptionId: { type: string }
+                revision: { type: integer, minimum: 2 }
+                endedAt: { type: string, format: date-time }

@@ -35,6 +35,7 @@ func TestAnalyticsReadSideArchitecture(t *testing.T) {
 				Internal: []string{
 					"**.internal.domain.returnsperformance.**",
 					"**.internal.adapters.outbound.analyticsstore.**",
+					"**.internal.adapters.outbound.pgtrace",
 					"**.customer-returns.analytics",
 				},
 			},
