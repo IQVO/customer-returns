@@ -272,7 +272,7 @@ components:
       name: ShopperNoticeDecided
       title: ShopperNoticeDecided
       summary: The notification policy decided a notice for one family occurrence (ADR 0017).
-      description: '`type` = `com.retailnetwork.commerce.customer-ordering.order.ShopperNoticeDecided` (the `order` entity, the shopper-facing view); subject and key = the orderId. Raised from the consumer use cases that already record the fact (promise revision, ETA window, delivery-point flag, the group status transitions), in the same transaction, one per family occurrence REGARDLESS of the notifier: `notifier` is the instruction to the marketplace side (MARKETPLACE: the storefront delivers; SELLER: deferred, no seller consumer exists; NOBODY: drop the notice). The notice itself is delivered outside the network; no context in the network consumes the event today. Consumers dedupe on `noticeKey` = sha256(orderId|groupNo|family|factDigest): a re-assigned window is a new fact, a replay is not.'
+      description: '`type` = `com.retailnetwork.commerce.customer-ordering.order.ShopperNoticeDecided` (the `order` entity, the shopper-facing view); subject and key = the orderId. Raised from the consumer use cases that already record the fact (promise revision, ETA window, delivery-point flag, the group status transitions, and a group turning at risk with reason DISRUPTION, ADR 0024), in the same transaction, one per family occurrence REGARDLESS of the notifier: `notifier` is the instruction to the marketplace side (MARKETPLACE: the storefront delivers; SELLER: deferred, no seller consumer exists; NOBODY: drop the notice). The notice itself is delivered outside the network; no context in the network consumes the event today. Consumers dedupe on `noticeKey` = sha256(orderId|groupNo|family|factDigest): a re-assigned window is a new fact, a replay is not.'
       contentType: application/cloudevents+json
       tags:
       - name: order
@@ -402,7 +402,7 @@ components:
       name: PromiseAtRisk
       title: PromiseAtRisk (consumed)
       summary: A promise is at risk.
-      description: '`type` = `com.retailnetwork.commerce.delivery-promise.promise.PromiseAtRisk` produced by delivery-promise on `retailnetwork.delivery-promise.events`. A promise is at risk. `reason` is free text, shown as sent (e.g. PREDICTED_LATE, HOLD_LAPSED). A risk detected (`detectedAt`, else the event `time`) before the latest risk fact of the group (ADR 0021) changes nothing. Dispatch on the full type; unknown fields are ignored.'
+      description: '`type` = `com.retailnetwork.commerce.delivery-promise.promise.PromiseAtRisk` produced by delivery-promise on `retailnetwork.delivery-promise.events`. A promise is at risk. `reason` is free text, shown as sent (e.g. PREDICTED_LATE, HOLD_LAPSED). A group turning at risk with `DISRUPTION` also decides the DISRUPTION_DELAY shopper notice (ADR 0024). A risk detected (`detectedAt`, else the event `time`) before the latest risk fact of the group (ADR 0021) changes nothing. Dispatch on the full type; unknown fields are ignored.'
       contentType: application/cloudevents+json
       tags:
       - name: consumed
@@ -1265,7 +1265,7 @@ components:
           minimum: 1
         family:
           type: string
-          enum: [DELAY_EXPECTED, ETA_WINDOW_ASSIGNED, DELIVERY_POINT_ADVISORY, GROUP_SHIPPED, GROUP_DELIVERED, GROUP_LOST, GROUP_RETURNED]
+          enum: [DELAY_EXPECTED, ETA_WINDOW_ASSIGNED, DELIVERY_POINT_ADVISORY, GROUP_SHIPPED, GROUP_DELIVERED, GROUP_LOST, GROUP_RETURNED, DISRUPTION_DELAY]
         notifier:
           type: string
           enum: [MARKETPLACE, SELLER, NOBODY]
@@ -1301,10 +1301,14 @@ components:
           description: 'ETA_WINDOW_ASSIGNED: the window end.'
         reason:
           type: string
-          description: 'DELIVERY_POINT_ADVISORY: the flag reason.'
+          description: 'DELIVERY_POINT_ADVISORY: the flag reason. DISRUPTION_DELAY: the risk reason, DISRUPTION.'
         status:
           type: string
           description: 'The terminal families: the group status.'
+        detectedAt:
+          type: string
+          format: date-time
+          description: 'DISRUPTION_DELAY: when the risk was detected (ADR 0024).'
     DeliveryChangeData:
       type: object
       description: One requested delivery change of one shipment group (ADR 0023). Ids, a date and codes only.
