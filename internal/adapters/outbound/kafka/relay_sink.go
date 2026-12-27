@@ -12,10 +12,15 @@ import (
 	"github.com/IQVO/customer-returns/internal/application/outbox"
 )
 
-// syncWriterBatchTimeout is the relay writer's BatchTimeout. kafka-go's
-// default (1s) caps a relay sending one row per call at ~1 event/s; 10ms
-// keeps writes batched under load while flushing a lone event at once.
+// syncWriterBatchTimeout is the relay writer's BatchTimeout, a bound on how
+// long an unfilled batch may wait (kafka-go's default is 1s). With
+// syncWriterBatchSize at 1 no write waits for it.
 const syncWriterBatchTimeout = 10 * time.Millisecond
+
+// syncWriterBatchSize is 1 because the relay writes one row per WriteMessages
+// call, so it can stop at the first failure. A larger batch never fills, and
+// each call then waits out the whole BatchTimeout.
+const syncWriterBatchSize = 1
 
 // syncWriterRequiredAcks makes every write wait for the broker's
 // acknowledgement; kafka-go's default (RequireNone) would let the relay mark
@@ -31,7 +36,7 @@ type Writer interface {
 // RelaySink writes already-encoded outbox messages to the topic each names.
 // Its Writer has NO fixed Topic (kafka-go requires exactly one of
 // Writer.Topic / Message.Topic). Settings follow the fleet's sync writer:
-// RequireAll acks, short BatchTimeout, the Hash balancer on the key (the
+// RequireAll acks, a batch size of 1, the Hash balancer on the key (the
 // aggregate id, so one aggregate's events stay ordered on one partition) and
 // AllowAutoTopicCreation. Constructing it never dials.
 type RelaySink struct {
@@ -44,6 +49,7 @@ func NewRelaySink(brokers []string) *RelaySink {
 		Addr:                   segmentio.TCP(brokers...),
 		Balancer:               &segmentio.Hash{},
 		BatchTimeout:           syncWriterBatchTimeout,
+		BatchSize:              syncWriterBatchSize,
 		RequiredAcks:           syncWriterRequiredAcks,
 		AllowAutoTopicCreation: true,
 	})
